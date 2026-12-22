@@ -9,8 +9,8 @@ import time
 
 import numpy as np
 
-from .renderer import Grid
-from .timeline import DURATION, STILL
+from .renderer import FORMATS, Grid
+from .timeline import STILL, frame_time
 
 
 @dataclass
@@ -25,10 +25,11 @@ class Transport:
             return False
         if key in ("r", "R"):
             self.elapsed, self.paused = 0, False
-        elif key == " ":
-            self.paused = not self.paused
-        elif not self.paused:
-            self.elapsed += dt
+        else:
+            if not self.paused:
+                self.elapsed += dt
+            if key == " ":
+                self.paused = not self.paused
         if self.loop:
             self.elapsed %= self.duration
         return self.elapsed < self.duration
@@ -84,29 +85,47 @@ def terminal():
             restore()
 
 
+def viewport(size, args, mono):
+    width = max(1, min(args.width or size.columns, size.columns - 1))
+    height = max(1, size.lines - 1)
+    aspect = args.cell_aspect or 2
+    if args.grid:
+        w, h, (cw, ch) = FORMATS[args.grid]
+        # Only trim empty margins. All specks and surfaces are within ±.42.
+        if height >= h and width >= min(w, int(.84 * h * aspect) + 2):
+            width, height = w, h
+            if args.cell_aspect is None:
+                aspect = ch / cw
+    grid = Grid(width, height, aspect, args.theme, mono)
+    return grid, ((size.columns - width) // 2, (size.lines - height) // 2)
+
+
 def display(grid, offset, mono):
+    left, top = offset
     lines = []
-    for y, row in enumerate(grid.chars):
-        line = row.tobytes().decode("ascii")
-        if not mono:
+    crop = max(0, -left)
+    for y, row in enumerate(grid.chars[:, crop:]):
+        # Erase the previous tail without printing past the terminal margin.
+        line = row.tobytes().rstrip().decode("ascii")
+        if line and not mono:
             parts = []
             previous = 0
             for x in np.flatnonzero(row != 32):
-                r, g, b = grid.rgb[y, x]
+                r, g, b = grid.rgb[y, x + crop]
                 parts.append(f"{line[previous:x]}\x1b[38;2;{r};{g};{b}m{line[x]}")
                 previous = x + 1
-            line = "".join(parts) + line[previous:]
-        lines.append(f"\x1b[{y+1};{offset+1}H{line}")
+            line = "".join(parts)
+        lines.append(f"\x1b[{y+1+top};{max(0, left)+1}H{line}\x1b[K")
     return "".join(lines)
 
 
 def play(args):
     term = os.getenv("TERM", "")
-    mono = args.monochrome or "NO_COLOR" in os.environ or (
+    mono = args.monochrome or (not args.grid and ("NO_COLOR" in os.environ or (
         os.name != "nt" and not os.getenv("COLORTERM") and "direct" not in term
-    )
+    )))
     if not (sys.stdin.isatty() and sys.stdout.isatty()) or (term == "dumb" and os.name != "nt"):
-        print(Grid(args.width or 80, 24).render(STILL).text())
+        print(Grid(args.width or 80, 24, theme=args.theme, monochrome=mono).render(STILL).text())
         return
     clock = Transport(args.duration, args.loop)
     size = None
@@ -121,13 +140,14 @@ def play(args):
             current = shutil.get_terminal_size()
             if current != size:
                 size = current
-                width = max(1, min(args.width or size.columns, size.columns - 1))
-                grid = Grid(width, max(1, size.lines - 1), theme=args.theme, monochrome=mono)
-                offset = (size.columns - width) // 2
-                print(("" if mono else "\x1b[48;2;8;9;11m") + "\x1b[2J", end="")
+                grid, offset = viewport(size, args, mono)
+                print(("" if mono else "\x1b[1;48;2;8;9;11m") + "\x1b[2J", end="")
             elif clock.paused:
                 time.sleep(.025)
                 continue
-            grid.render(clock.elapsed / args.duration * DURATION)
+            index = int(clock.elapsed * args.fps)
+            grid.render(frame_time(index, args.duration, args.fps))
             print(display(grid, offset, mono), end="", flush=True)
-            time.sleep(max(0, 1 / args.fps - (time.monotonic() - now)))
+            # Sleep to the next timeline boundary. A slow frame never shifts the cut.
+            deadline = now + (index + 1) / args.fps - clock.elapsed
+            time.sleep(max(0, deadline - time.monotonic()))

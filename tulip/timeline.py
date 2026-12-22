@@ -48,3 +48,8 @@ def pose(t):
     return Pose(ease(t, *STEM), tuple(ease(t, *cue) for cue in LEAVES),
                 ease(t, *BUD), tuple(ease(t, *cue) for cue in PETALS),
                 sway, ease(t, .15, 1.5) * (1 - ease(t, *FADE)), breeze, flutter, yaw, elevation)
+
+
+def frame_time(index, duration, fps):
+    """Map an integer playback or export frame to the original cut."""
+    return DURATION * (index / fps) / duration

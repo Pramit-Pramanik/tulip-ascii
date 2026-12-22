@@ -8,6 +8,15 @@ from .timeline import SETTLE, ease, pose
 RAMP = np.frombuffer(b" .:;+xoOX#%@", dtype=np.uint8)
 
 
+# Columns, rows and pixel cell size. Both players use the same projection.
+FORMATS = {
+    "film": (160, 45, (12, 24)),
+    "hd": (320, 90, (6, 12)),
+    "portrait": (180, 160, (6, 12)),
+    "preview": (144, 45, (5, 9)),
+}
+
+
 BG = np.array([8, 9, 11])
 GREEN = ("234936", "4E8D61", "A4D491")
 THEMES = {

@@ -33,11 +33,11 @@ class Playback(unittest.TestCase):
 
     def test_fixed_rows(self):
         grid = Grid(40, 12).render(15)
-        text = display(grid, 0, True)
+        text = display(grid, (0, 0), True)
         self.assertEqual(text.count("H"), 12)
         self.assertNotIn("\n", text)
         self.assertNotIn("38;2;", text)
-        self.assertIn("38;2;", display(grid, 0, False))
+        self.assertIn("38;2;", display(grid, (0, 0), False))
 
     def test_cleanup_on_interrupt(self):
         output = io.StringIO()
@@ -62,7 +62,7 @@ class Playback(unittest.TestCase):
         self.assertTrue(output.getvalue().endswith("\x1b[0m\x1b[?25h\x1b[?1049l"))
 
     def test_resize_while_paused(self):
-        args = SimpleNamespace(width=None, duration=25, loop=False, monochrome=True,
+        args = SimpleNamespace(width=None, grid=None, cell_aspect=None, duration=25, loop=False, monochrome=True,
                                theme="ruby", fps=30)
         keys = iter(["", " ", "q"])
         sizes = [os.terminal_size((45, 19)), os.terminal_size((10, 6))]

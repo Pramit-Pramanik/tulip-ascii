@@ -8,8 +8,8 @@ import imageio_ffmpeg
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .renderer import BG, RAMP, Grid
-from .timeline import DURATION, STILL
+from .renderer import BG, FORMATS, RAMP, Grid
+from .timeline import STILL, frame_time
 
 
 @lru_cache(maxsize=4)
@@ -48,7 +48,7 @@ def raster(grid, cell=(6, 12)):
 
 def timestamps(duration, fps):
     for i in range(max(1, round(fps * duration))):
-        yield DURATION * (i / fps) / duration
+        yield frame_time(i, duration, fps)
 
 
 def encode(path, frames, fps, size):
@@ -67,7 +67,7 @@ def encode(path, frames, fps, size):
         raise RuntimeError(f"FFmpeg exited with status {encoder.returncode}")
 
 
-def export(kind, duration, fps, theme, monochrome, output_dir="out"):
+def export(kind, duration, fps, theme, monochrome, output_dir="out", layout=None):
     preview = kind == "gif"
     filenames = {"png": "tulip.png", "video": "tulip.mp4",
                  "vertical": "tulip-vertical.mp4", "gif": "preview.gif"}
@@ -75,10 +75,10 @@ def export(kind, duration, fps, theme, monochrome, output_dir="out"):
     path.parent.mkdir(exist_ok=True, parents=True)
     if path.exists():
         raise FileExistsError(f"Move {path} before exporting again.")
-    cell = (5, 9) if preview else (6, 12)
-    w, h = (144, 45) if preview else (320, 90)
-    if kind == "vertical":
-        w, h = 180, 160
+    default = {"gif": "preview", "vertical": "portrait"}.get(kind, "hd")
+    w, h, cell = FORMATS[layout or default]
+    if preview and layout == "film":
+        cell = (6, 12)
     grid = Grid(w, h, cell[1] / cell[0], theme, monochrome)
     times = timestamps(duration, fps)
     if kind == "png":
