@@ -2,10 +2,15 @@
 
 from functools import lru_cache
 
+from pathlib import Path
+import subprocess
+
+import imageio_ffmpeg
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .renderer import BG, RAMP
+from .renderer import BG, RAMP, Grid
+from .timeline import DURATION, STILL
 
 
 @lru_cache(maxsize=4)
@@ -35,3 +40,43 @@ def raster(grid, cell=(8, 15)):
     ink = grid.rgb[rows, cols, None, None, :] - BG
     out[rows, :, cols] = BG + (ink * mask + 127) // 255
     return Image.fromarray(out.reshape(grid.height * h, grid.width * w, 3))
+
+
+def encode(path, frames, fps):
+    command = [
+        imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-n", "-f", "rawvideo",
+        "-pix_fmt", "rgb24", "-s", "1920x1080", "-r", str(fps), "-i", "-",
+        "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", str(path),
+    ]
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+        with encoder.stdin as pipe:
+            for frame in frames:
+                pipe.write(frame.tobytes())
+    if encoder.returncode:
+        raise RuntimeError(f"FFmpeg exited with status {encoder.returncode}")
+
+
+def export(kind, duration, fps, theme, monochrome):
+    preview = kind == "gif"
+    path = Path("out") / {"png": "tulip.png", "video": "tulip.mp4", "gif": "preview.gif"}[kind]
+    path.parent.mkdir(exist_ok=True)
+    if path.exists():
+        raise FileExistsError(f"Move {path} before exporting again.")
+    cell = (5, 9) if preview else (8, 15)
+    w, h = (144, 45) if preview else (240, 72)
+    grid = Grid(w, h, cell[1] / cell[0], theme, monochrome)
+    count = max(1, round(fps * duration))
+    frames = (raster(grid.render(DURATION * i / count), cell) for i in range(count))
+    if kind == "png":
+        raster(grid.render(STILL), cell).save(path)
+    elif preview:
+        # One palette prevents changing colors on otherwise stationary glyphs.
+        palette = raster(grid.render(STILL), cell).quantize(128)
+        indexed = (im.quantize(palette=palette, dither=Image.Dither.NONE) for im in frames)
+        delays = [round(i * 100 / fps) * 10 for i in range(count + 1)]
+        next(indexed).save(path, save_all=True, append_images=indexed, loop=0,
+                           duration=np.diff(delays).tolist(), optimize=True)
+    else:
+        encode(path, frames, fps)
+    return path
