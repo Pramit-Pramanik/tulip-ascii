@@ -2,9 +2,9 @@
 
 ![A coral tulip grows from a tiny green shoot, opens in layers and fades to black](assets/preview.gif)
 
-A silent 25-second film drawn with a dozen ASCII characters. Watch the front
-petal roll down first. The two darker folds behind it catch the light a little
-later. The camera stays still.
+A silent 25-second film drawn entirely with printable ASCII. A breeze bends
+the stem, then the leaves follow. As the outer petals roll back, the camera
+moves through a 68° arc and rises just enough to see inside the cup.
 
 ## Play
 
@@ -37,13 +37,21 @@ Playback runs offline and uses the CPU.
 
 | Command | Output | Default |
 | --- | --- | --- |
-| `python -m tulip --export video` | `out/tulip.mp4` | 1920 × 1080, 30 fps |
-| `python -m tulip --export vertical` | `out/tulip-vertical.mp4` | 1080 × 1920, 30 fps |
-| `python -m tulip --export gif` | `out/preview.gif` | 720 × 405, looping, 10 fps |
+| `python -m tulip --export video` | `out/tulip.mp4` | 1920 × 1080, 60 fps |
+| `python -m tulip --export vertical` | `out/tulip-vertical.mp4` | 1080 × 1920, 60 fps |
+| `python -m tulip --export gif` | `out/preview.gif` | 720 × 405, looping, 15 fps |
 | `python -m tulip --export png` | `out/tulip.png` | 1920 × 1080, second 21 |
 
-Move an existing output before rendering it again. The same theme and
-monochrome switches work on exports. Use `--duration` and `--fps` for motion.
+Existing files are protected. Use a fresh output directory to keep another
+cut alongside the first one. For example, to render a lighter 30 fps MP4 run
+
+```sh
+python -m tulip --export video --fps 30 --output-dir out/light
+```
+
+The film samples the plant at each frame time. The terminal targets 30 fps.
+Use `--duration` to stretch the full sequence. Theme and monochrome switches
+also work on exports.
 GIF timing is rounded to hundredths of a second. Pillow keeps the preview
 frames in memory, so use MP4 for long cuts.
 
@@ -56,8 +64,10 @@ frames in memory, so use MP4 for long cuts.
 [The timeline](tulip/timeline.py) eases each leaf and each of six tepals
 separately. [The geometry](tulip/geometry.py) bends two rings of curved
 surfaces around a shared stem. [The renderer](tulip/renderer.py) projects
-them onto rectangular cells and keeps the nearest sample in each cell.
-Light selects both a character and an RGB value. Blank cells stay spaces.
+them onto a grid of rectangular cells. Each cell checks depth in four places.
+Their brightness selects the glyph and their coverage controls how much light
+reaches an edge. Blank cells stay spaces. The two HD cuts use 320 × 90 and
+180 × 160 cells respectively.
 The terminal prints the grid directly. Pillow places the same glyphs on a
 charcoal background and FFmpeg encodes the moving frames.
 
@@ -73,7 +83,7 @@ and [Flowers Bloom](https://www.ascii.co.uk/animated-art/flowers-bloom-animated-
 The brief also linked tulip time-lapses on [YouTube](https://www.youtube.com/watch?v=EgUgD6ZGJ5o),
 [Vimeo](https://vimeo.com/327178990) and [Pixabay](https://pixabay.com/videos/tulip-yellow-flower-blooming-205426/).
 
-The included images use the Windows system font Consolas. Export looks for
-DejaVu Sans Mono, Consolas or Menlo in that order. No font, footage or audio
+The included images use the Windows system font Consolas Bold. Export tries
+Consolas Bold, DejaVu Sans Mono Bold, Consolas and Menlo. No font, footage or audio
 is bundled. NumPy handles the surfaces, Pillow draws the text and
 imageio-ffmpeg provides FFmpeg.
