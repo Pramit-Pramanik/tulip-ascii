@@ -122,7 +122,7 @@ def play(args):
             if current != size:
                 size = current
                 width = max(1, min(args.width or size.columns, size.columns - 1))
-                grid = Grid(width, max(1, size.lines - 1), theme=args.theme)
+                grid = Grid(width, max(1, size.lines - 1), theme=args.theme, monochrome=mono)
                 offset = (size.columns - width) // 2
                 print(("" if mono else "\x1b[48;2;8;9;11m") + "\x1b[2J", end="")
             elif clock.paused:

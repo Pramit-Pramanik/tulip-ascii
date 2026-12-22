@@ -55,3 +55,15 @@ class Film(unittest.TestCase):
         grid = Grid(200, 50, aspect=2)
         y, x = grid.project(np.array([0, .2]), np.array([0, .2]))
         self.assertEqual(x[1] - x[0], 2 * (y[0] - y[1]))
+
+
+    def test_subcell_depth_and_coverage(self):
+        grid = Grid(40, 20)
+        point = np.array([0.])
+        rear = (point, point, point - .1, point + .25, 0)
+        front = (point, point, point + .1, point + .75, 1)
+        for layers in ((front, rear), (rear, front)):
+            grid.draw(layers)
+            self.assertEqual(grid.cells[-1, 20], 256 + 191)
+            self.assertEqual(grid.coverage[-1, 20], .25)
+            self.assertEqual(np.count_nonzero(grid.cells), 1)

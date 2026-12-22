@@ -14,7 +14,7 @@ from .timeline import DURATION, STILL
 
 @lru_cache(maxsize=4)
 def masks(w, h):
-    for name in ("DejaVuSansMono.ttf", "consola.ttf", "Menlo.ttc"):
+    for name in ("consolab.ttf", "DejaVuSansMono-Bold.ttf", "consola.ttf", "Menlo.ttc"):
         try:
             font = ImageFont.truetype(name, h - 1)
             break
@@ -22,21 +22,21 @@ def masks(w, h):
             pass
     else:
         raise RuntimeError("Install DejaVu Sans Mono, Consolas or Menlo to export.")
-    tiles = np.zeros((128, h, w, 1), dtype=np.int32)
+    tiles = np.zeros((128, h, w, 1), dtype=np.int16)
     for code in RAMP:
         tile = Image.new("L", (w, h))
-        ImageDraw.Draw(tile).text((w / 2, h / 2 - 1), chr(code), 255, font, anchor="mm")
-        tiles[code, :, :, 0] = np.asarray(tile)
+        ImageDraw.Draw(tile).text((w / 2, h / 2), chr(code), 255, font, anchor="mm")
+        tiles[code, :, :, 0] = np.rint(255 * (np.asarray(tile) / 255.)**.78)
     return tiles
 
 
-def raster(grid, cell=(8, 15)):
+def raster(grid, cell=(6, 12)):
     w, h = cell
     out = np.empty((grid.height, h, grid.width, w, 3), np.uint8)
-    out[:] = BG
+    out[:] = BG.astype(np.uint8)
     rows, cols = np.nonzero(grid.chars != 32)
     mask = masks(w, h)[grid.chars[rows, cols]]
-    ink = grid.rgb[rows, cols, None, None, :] - BG
+    ink = grid.rgb[rows, cols, None, None, :].astype(np.int32) - BG.astype(np.int32)
     out[rows, :, cols] = BG + (ink * mask + 127) // 255
     return Image.fromarray(out.reshape(grid.height * h, grid.width * w, 3))
 
@@ -64,10 +64,10 @@ def export(kind, duration, fps, theme, monochrome):
     path.parent.mkdir(exist_ok=True)
     if path.exists():
         raise FileExistsError(f"Move {path} before exporting again.")
-    cell = (5, 9) if preview else (8, 15)
-    w, h = (144, 45) if preview else (240, 72)
+    cell = (5, 9) if preview else (6, 12)
+    w, h = (144, 45) if preview else (320, 90)
     if kind == "vertical":
-        w, h = 135, 128
+        w, h = 180, 160
     grid = Grid(w, h, cell[1] / cell[0], theme, monochrome)
     count = max(1, round(fps * duration))
     frames = (raster(grid.render(DURATION * i / count), cell) for i in range(count))

@@ -5,7 +5,7 @@ import numpy as np
 from .geometry import blossom, foliage
 from .timeline import SETTLE, ease, pose
 
-RAMP = np.frombuffer(b" .:;+x*oO#%@", dtype=np.uint8)
+RAMP = np.frombuffer(b" .:;+xoOX#%@", dtype=np.uint8)
 
 
 BG = np.array([8, 9, 11])
@@ -34,28 +34,34 @@ class Grid:
         self.scale = min(height, width / (aspect * .61))
         self.aspect = aspect
         self.palette = palette(theme, monochrome)
-        self.specks = np.random.default_rng(seed).random((23, 3))
-        self.depth = np.zeros(height * width, dtype=np.int64)
-        n = max(24, int(self.scale * 2))
+        self.monochrome = monochrome
+        self.specks = np.random.default_rng(seed).random((16, 3))
+        self.depth = np.zeros(4 * height * width, dtype=np.int32)
+        n = max(24, int(self.scale * 2.1))
         self.u = np.linspace(0, 1, n, dtype=np.float32)[:, None]
         self.v = np.linspace(-1, 1, n + 1, dtype=np.float32)
 
-    def project(self, x, y):
-        col = np.floor(self.width / 2 + self.scale * self.aspect * x)
-        row = self.height - 1 - np.floor(self.scale * y)
+    def project(self, x, y, samples=1):
+        col = np.floor(samples * (self.width / 2 + self.scale * self.aspect * x))
+        row = samples * self.height - 1 - np.floor(samples * self.scale * y)
         return row.astype(int), col.astype(int)
 
     def draw(self, surfaces):
         self.depth.fill(0)
         for x, y, z, light, material in surfaces:
-            row, col = self.project(x, y)
+            row, col = self.project(x, y, 2)
             # Keep depth and its winning shade together, including ties.
-            depth = ((1 + z) * 100000).astype(np.int64)
-            shade = (np.clip(light, .01, 1) * 255).astype(np.int64)
+            depth = ((1 + z) * 100000).astype(np.int32)
+            shade = (np.clip(light, .01, 1) * 255).astype(np.int32)
             packed = (depth << 10) | (material << 8) | shade
-            index, values = np.broadcast_arrays(row * self.width + col, packed)
+            index, values = np.broadcast_arrays(row * (2 * self.width) + col, packed)
             np.maximum.at(self.depth, index, values)
-        self.cells = (self.depth & 1023).reshape(self.height, self.width)
+        # Resolve four independent depth samples. Coverage dims the edge ink.
+        sub = self.depth.reshape(self.height, 2, self.width, 2)
+        count = np.count_nonzero(sub, axis=(1, 3))
+        shade = (sub & 255).sum(axis=(1, 3)) // np.maximum(1, count)
+        self.cells = (sub.max(axis=(1, 3)) & 768) | shade
+        self.coverage = count * .25
 
     def text(self):
         return "\n".join(line.tobytes().decode("ascii") for line in self.chars)
@@ -65,7 +71,7 @@ class Grid:
 
         def surfaces():
             if p.stem:
-                yield from foliage(self.u, self.v, p.stem, p.leaves, p.sway)
+                yield from foliage(self.u, self.v[::4], p.stem, p.leaves, p.sway)
             if p.bud:
                 yield from blossom(self.u, self.v, p.bud, p.petals, p.sway, .14 * np.sin(seconds * .79))
 
@@ -83,10 +89,11 @@ class Grid:
                 self.cells[row, col] = 512 + int(strength * 255)
         intensity = self.cells & 255
         gleam = self.cells >= 512
-        index = np.ceil(intensity * (p.opacity * (len(RAMP) - 1) / 255)).astype(int)
-        index[gleam] = np.minimum(index[gleam], 2)
+        fade = p.opacity * np.sqrt(self.coverage) if self.monochrome else float(p.opacity > 0)
+        index = np.ceil(intensity * (fade * (len(RAMP) - 1) / 255)).astype(int)
+        index[gleam] = np.ceil(intensity[gleam] * p.opacity / 65).astype(int)
         self.chars = RAMP[index]
-        strength = p.opacity * np.where(gleam, intensity / 255, 1)
+        strength = p.opacity * np.where(gleam, intensity / 255, self.coverage)
         self.rgb = (BG + strength[..., None] * (self.palette[self.cells] - BG)).astype(np.uint8)
         self.rgb[index == 0] = BG
         return self
