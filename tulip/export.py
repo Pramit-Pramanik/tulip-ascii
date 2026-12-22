@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .renderer import BG, FORMATS, RAMP, Grid
-from .timeline import STILL, frame_time
+from .timeline import STILL, frame_count, frame_time
 
 
 @lru_cache(maxsize=4)
@@ -47,7 +47,7 @@ def raster(grid, cell=(6, 12)):
 
 
 def timestamps(duration, fps):
-    for i in range(max(1, round(fps * duration))):
+    for i in range(frame_count(duration, fps)):
         yield frame_time(i, duration, fps)
 
 
@@ -90,7 +90,7 @@ def export(kind, duration, fps, theme, monochrome, output_dir="out", layout=None
         palette = raster(grid.render(STILL), cell).quantize(128)
         frames = (raster(grid.render(t), cell) for t in times)
         indexed = (im.quantize(palette=palette, dither=Image.Dither.NONE) for im in frames)
-        count = max(1, round(fps * duration))
+        count = frame_count(duration, fps)
         delays = [round(i * 100 / fps) * 10 for i in range(count + 1)]
         first = next(indexed)
         with path.open("xb") as output:

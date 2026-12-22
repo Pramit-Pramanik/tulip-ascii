@@ -31,8 +31,37 @@ python -m tulip --theme moonlight --duration 18 --width 120 --fps 24
 
 **Space** pauses or resumes. **R** starts again. **Q** or **Esc** exits.
 Zoom out to see more detail. The grid adapts when the window changes size.
-The player honors `NO_COLOR` and prints one plain still when redirected.
+The player prints one plain still when redirected.
 Playback runs offline and uses the CPU.
+
+## Match Windows Terminal to the film
+
+Open Windows Terminal in fullscreen (Alt+Enter). From the activated environment run
+
+```sh
+python -m tulip --loop --grid film
+python -m tulip --export video --grid film --output-dir out/matched
+```
+
+The first command draws the flower live. Exit with Q before running the
+second command. Both use 160 × 45 characters at 30 fps. The MP4 draws each
+cell at 12 × 24 pixels for 1920 × 1080 output. Use the same theme, duration
+and fps on both commands. The film grid also works with PNG and GIF exports.
+
+Allow at least 46 rows. A 156 × 46 terminal fits this cut by trimming blank
+side margins. If the window is too small, the player adapts its grid to fit.
+Zoom out with Ctrl+minus to regain detail. For the original 320 × 90 MP4
+grid, use `--grid hd` in a terminal with at least 91 rows and ample width.
+The vertical cut uses `--grid portrait` (180 × 160). Large grids can miss
+frames on busy CPUs. The player follows elapsed time so the bloom stays on cue.
+
+The adaptive player respects `NO_COLOR`. A named grid requests RGB on a
+color-capable terminal, even if the process inherited `NO_COLOR`.
+`--monochrome` always takes precedence. The film assumes cells twice as tall
+as they are wide. For a different terminal font, set `--cell-aspect` to
+pixel height divided by pixel width. That corrects the shape but changes
+the grid samples. The terminal draws its own font, so character weight and
+smoothing may differ from the encoded film.
 
 ## Render
 

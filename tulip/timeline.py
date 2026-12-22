@@ -50,6 +50,10 @@ def pose(t):
                 sway, ease(t, .15, 1.5) * (1 - ease(t, *FADE)), breeze, flutter, yaw, elevation)
 
 
+def frame_count(duration, fps):
+    return max(1, round(fps * duration))
+
+
 def frame_time(index, duration, fps):
     """Map an integer playback or export frame to the original cut."""
     return DURATION * (index / fps) / duration

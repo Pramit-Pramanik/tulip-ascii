@@ -51,7 +51,7 @@ class Parity(unittest.TestCase):
             output = io.StringIO()
             output.isatty = lambda: True
             with (
-                patch.dict(os.environ, TERM="xterm", NO_COLOR="1"),
+                patch.dict(os.environ, TERM="xterm", COLORTERM="truecolor", NO_COLOR="1"),
                 patch("tulip.player.terminal", return_value=nullcontext(keys.__next__)),
                 patch("shutil.get_terminal_size", return_value=os.terminal_size(size)),
                 patch("time.monotonic", side_effect=clock),
@@ -106,3 +106,22 @@ class Parity(unittest.TestCase):
         self.assertEqual(clock.elapsed, .25)
         clock.step(.5, "r")
         self.assertEqual(clock.elapsed, 0)
+
+
+    def test_short_cut_waits_for_loop_without_rendering_an_extra_frame(self):
+        args = SimpleNamespace(width=None, grid="film", cell_aspect=None, duration=.2,
+                               fps=6, theme="ruby", monochrome=True, loop=False)
+        output = io.StringIO()
+        output.isatty = lambda: True
+        with (
+            patch.dict(os.environ, TERM="xterm"),
+            patch("tulip.player.terminal", return_value=nullcontext(lambda: "")),
+            patch("shutil.get_terminal_size", return_value=os.terminal_size((156, 46))),
+            patch("time.monotonic", side_effect=[0, 0, .012, .2]),
+            patch("time.sleep") as wait,
+            patch.object(sys.stdin, "isatty", return_value=True),
+            redirect_stdout(output),
+        ):
+            play(args)
+        wait.assert_called_once()
+        self.assertAlmostEqual(wait.call_args.args[0], .188)

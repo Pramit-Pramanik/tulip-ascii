@@ -71,3 +71,13 @@ class Output(unittest.TestCase):
         video = imageio_ffmpeg.read_frames(str(self.folder / "-test/v2/tulip.mp4"))
         self.assertEqual(next(video)["fps"], 60)
         self.assertEqual(sum(1 for _ in video), 12)
+
+
+    def test_matched_video_defaults(self):
+        subprocess.run([sys.executable, "-m", "tulip", "--duration", ".2",
+                        "--export", "video", "--grid", "film"],
+                       cwd=self.folder, env=self.env, capture_output=True, check=True)
+        video = imageio_ffmpeg.read_frames(str(self.folder / "out/tulip.mp4"))
+        info = next(video)
+        self.assertEqual((info["size"], info["fps"]), ((1920, 1080), 30))
+        self.assertEqual(sum(1 for _ in video), 6)

@@ -10,7 +10,7 @@ import time
 import numpy as np
 
 from .renderer import FORMATS, Grid
-from .timeline import STILL, frame_time
+from .timeline import STILL, frame_count, frame_time
 
 
 @dataclass
@@ -121,13 +121,13 @@ def display(grid, offset, mono):
 
 def play(args):
     term = os.getenv("TERM", "")
-    mono = args.monochrome or (not args.grid and ("NO_COLOR" in os.environ or (
-        os.name != "nt" and not os.getenv("COLORTERM") and "direct" not in term
-    )))
+    rgb = os.name == "nt" or os.getenv("COLORTERM") or "direct" in term
+    mono = args.monochrome or not rgb or (not args.grid and "NO_COLOR" in os.environ)
     if not (sys.stdin.isatty() and sys.stdout.isatty()) or (term == "dumb" and os.name != "nt"):
         print(Grid(args.width or 80, 24, theme=args.theme, monochrome=mono).render(STILL).text())
         return
     clock = Transport(args.duration, args.loop)
+    count = frame_count(args.duration, args.fps)
     size = None
     with terminal() as read:
         last = time.monotonic()
@@ -142,12 +142,12 @@ def play(args):
                 size = current
                 grid, offset = viewport(size, args, mono)
                 print(("" if mono else "\x1b[1;48;2;8;9;11m") + "\x1b[2J", end="")
-            elif clock.paused:
+            elif clock.paused and key != " ":
                 time.sleep(.025)
                 continue
-            index = int(clock.elapsed * args.fps)
+            index = min(int(clock.elapsed * args.fps), count - 1)
             grid.render(frame_time(index, args.duration, args.fps))
             print(display(grid, offset, mono), end="", flush=True)
             # Sleep to the next timeline boundary. A slow frame never shifts the cut.
-            deadline = now + (index + 1) / args.fps - clock.elapsed
-            time.sleep(max(0, deadline - time.monotonic()))
+            boundary = (index + 1) / args.fps if index + 1 < count else args.duration
+            time.sleep(max(0, now + boundary - clock.elapsed - time.monotonic()))
