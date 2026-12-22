@@ -2,10 +2,11 @@ import io
 import os
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tulip.player import Transport, display, terminal
+from tulip.player import Transport, display, play, terminal
 from tulip.renderer import Grid
 
 
@@ -59,3 +60,23 @@ class Playback(unittest.TestCase):
                         raise KeyboardInterrupt
                     restore.assert_called_once()
         self.assertTrue(output.getvalue().endswith("\x1b[0m\x1b[?25h\x1b[?1049l"))
+
+    def test_resize_while_paused(self):
+        args = SimpleNamespace(width=None, duration=25, loop=False, monochrome=True,
+                               theme="ruby", fps=30)
+        keys = iter(["", " ", "q"])
+        sizes = [os.terminal_size((45, 19)), os.terminal_size((10, 6))]
+        output = io.StringIO()
+        output.isatty = lambda: True
+        with (
+            patch.dict(os.environ, TERM="xterm"),
+            patch("tulip.player.terminal", return_value=nullcontext(keys.__next__)),
+            patch("shutil.get_terminal_size", side_effect=sizes),
+            patch.object(sys.stdin, "isatty", return_value=True),
+            redirect_stdout(output),
+        ):
+            play(args)
+        _, first, second = output.getvalue().split("\x1b[2J")
+        self.assertEqual(first.count("H"), 18)
+        self.assertEqual(second.count("H"), 5)
+        self.assertNotIn("\n", second)
