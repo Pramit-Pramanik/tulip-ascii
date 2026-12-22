@@ -8,6 +8,8 @@ import unittest
 import imageio_ffmpeg
 from PIL import Image
 
+from tulip.export import timestamps
+
 
 class Output(unittest.TestCase):
     def setUp(self):
@@ -53,3 +55,19 @@ class Output(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_cli("png")
         self.assertEqual(target.read_bytes(), b"existing")
+
+
+    def test_cadence(self):
+        samples = list(timestamps(25, 60))
+        self.assertEqual(len(set(samples)), 1500)
+        for i, t in enumerate(samples):
+            self.assertAlmostEqual(t, i / 60)
+        self.assertEqual(len(list(timestamps(25, 30))), 750)
+
+    def test_default_mp4(self):
+        subprocess.run([sys.executable, "-m", "tulip", "--duration", ".2",
+                        "--export", "video", "--output-dir=-test/v2"],
+                       cwd=self.folder, env=self.env, capture_output=True, check=True)
+        video = imageio_ffmpeg.read_frames(str(self.folder / "-test/v2/tulip.mp4"))
+        self.assertEqual(next(video)["fps"], 60)
+        self.assertEqual(sum(1 for _ in video), 12)

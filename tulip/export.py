@@ -30,15 +30,25 @@ def masks(w, h):
     return tiles
 
 
-def raster(grid, cell=(6, 12)):
+def pixels(grid, cell):
     w, h = cell
     out = np.empty((grid.height, h, grid.width, w, 3), np.uint8)
-    out[:] = BG.astype(np.uint8)
+    for channel, value in enumerate(BG):
+        out[..., channel].fill(value)
     rows, cols = np.nonzero(grid.chars != 32)
     mask = masks(w, h)[grid.chars[rows, cols]]
     ink = grid.rgb[rows, cols, None, None, :].astype(np.int32) - BG.astype(np.int32)
-    out[rows, :, cols] = BG + (ink * mask + 127) // 255
-    return Image.fromarray(out.reshape(grid.height * h, grid.width * w, 3))
+    out[rows, :, cols] = BG.astype(np.int32) + (ink * mask + 127) // 255
+    return out.reshape(grid.height * h, grid.width * w, 3)
+
+
+def raster(grid, cell=(6, 12)):
+    return Image.fromarray(pixels(grid, cell))
+
+
+def timestamps(duration, fps):
+    for i in range(max(1, round(fps * duration))):
+        yield DURATION * (i / fps) / duration
 
 
 def encode(path, frames, fps, size):
@@ -46,22 +56,23 @@ def encode(path, frames, fps, size):
         imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-n", "-f", "rawvideo",
         "-pix_fmt", "rgb24", "-s", size, "-r", str(fps), "-i", "-",
         "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart", str(path),
+        "-maxrate", "5600k", "-bufsize", "6400k", "-threads", "4",
+        "-movflags", "+faststart", str(path.absolute()),
     ]
     with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
         with encoder.stdin as pipe:
             for frame in frames:
-                pipe.write(frame.tobytes())
+                pipe.write(frame)
     if encoder.returncode:
         raise RuntimeError(f"FFmpeg exited with status {encoder.returncode}")
 
 
-def export(kind, duration, fps, theme, monochrome):
+def export(kind, duration, fps, theme, monochrome, output_dir="out"):
     preview = kind == "gif"
     filenames = {"png": "tulip.png", "video": "tulip.mp4",
                  "vertical": "tulip-vertical.mp4", "gif": "preview.gif"}
-    path = Path("out") / filenames[kind]
-    path.parent.mkdir(exist_ok=True)
+    path = Path(output_dir) / filenames[kind]
+    path.parent.mkdir(exist_ok=True, parents=True)
     if path.exists():
         raise FileExistsError(f"Move {path} before exporting again.")
     cell = (5, 9) if preview else (6, 12)
@@ -69,8 +80,7 @@ def export(kind, duration, fps, theme, monochrome):
     if kind == "vertical":
         w, h = 180, 160
     grid = Grid(w, h, cell[1] / cell[0], theme, monochrome)
-    count = max(1, round(fps * duration))
-    frames = (raster(grid.render(DURATION * i / count), cell) for i in range(count))
+    times = timestamps(duration, fps)
     if kind == "png":
         still = raster(grid.render(STILL), cell)
         with path.open("xb") as output:
@@ -78,12 +88,15 @@ def export(kind, duration, fps, theme, monochrome):
     elif preview:
         # One palette prevents changing colors on otherwise stationary glyphs.
         palette = raster(grid.render(STILL), cell).quantize(128)
+        frames = (raster(grid.render(t), cell) for t in times)
         indexed = (im.quantize(palette=palette, dither=Image.Dither.NONE) for im in frames)
+        count = max(1, round(fps * duration))
         delays = [round(i * 100 / fps) * 10 for i in range(count + 1)]
         first = next(indexed)
         with path.open("xb") as output:
             first.save(output, format="GIF", save_all=True, append_images=indexed,
                        loop=0, duration=np.diff(delays).tolist(), optimize=True)
     else:
+        frames = (pixels(grid.render(t), cell) for t in times)
         encode(path, frames, fps, f"{w * cell[0]}x{h * cell[1]}")
     return path
