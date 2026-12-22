@@ -2,6 +2,9 @@
 
 import numpy as np
 
+from .geometry import blossom, foliage
+from .timeline import pose
+
 RAMP = np.frombuffer(b" .:-=+*#%@", dtype=np.uint8)
 
 
@@ -36,3 +39,17 @@ class Grid:
 
     def text(self):
         return "\n".join(line.tobytes().decode("ascii") for line in self.chars)
+
+    def render(self, seconds):
+        p = pose(seconds)
+
+        def surfaces():
+            if p.stem:
+                yield from foliage(self.u, self.v, p.stem, p.leaves, p.sway)
+            if p.bud:
+                yield from blossom(self.u, self.v, p.bud, p.petals, p.sway)
+
+        self.draw(surfaces())
+        if not p.opacity:
+            self.chars.fill(32)
+        return self
