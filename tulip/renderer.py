@@ -3,16 +3,38 @@
 import numpy as np
 
 from .geometry import blossom, foliage
-from .timeline import pose
+from .timeline import SETTLE, ease, pose
 
-RAMP = np.frombuffer(b" .:-=+*#%@", dtype=np.uint8)
+RAMP = np.frombuffer(b" .:;+x*oO#%@", dtype=np.uint8)
+
+
+BG = np.array([8, 9, 11])
+GREEN = ("234936", "4E8D61", "A4D491")
+THEMES = {
+    "coral": (GREEN, ("77253E", "EF718F", "FFD4CF")),
+    "ruby": (GREEN, ("63132B", "DF3347", "FFCC83")),
+    "moonlight": (("213F46", "518880", "B3E9CD"), ("494063", "ADA1DC", "F2EDFF")),
+}
+
+
+def palette(theme, monochrome):
+    if monochrome:
+        return np.full((768, 3), 238.)
+    lut = []
+    for stops in (*THEMES[theme], ("D9C6A6",) * 3):
+        colors = np.array([list(bytes.fromhex(s)) for s in stops])
+        lut.append(np.vstack([np.interp(np.arange(256), [0, 125, 255], channel)
+                              for channel in colors.T]).T)
+    return np.vstack(lut)
 
 
 class Grid:
-    def __init__(self, width, height, aspect=2):
+    def __init__(self, width, height, aspect=2, theme="coral", monochrome=False, seed=7):
         self.width, self.height = width, height
         self.scale = min(height, width / (aspect * .61))
         self.aspect = aspect
+        self.palette = palette(theme, monochrome)
+        self.specks = np.random.default_rng(seed).random((23, 3))
         self.depth = np.zeros(height * width, dtype=np.int64)
         n = max(24, int(self.scale * 2))
         self.u = np.linspace(0, 1, n, dtype=np.float32)[:, None]
@@ -34,8 +56,6 @@ class Grid:
             index, values = np.broadcast_arrays(row * self.width + col, packed)
             np.maximum.at(self.depth, index, values)
         self.cells = (self.depth & 1023).reshape(self.height, self.width)
-        self.chars = RAMP[1 + (self.cells & 255) * 8 // 255]
-        self.chars[self.depth.reshape(self.cells.shape) == 0] = 32
 
     def text(self):
         return "\n".join(line.tobytes().decode("ascii") for line in self.chars)
@@ -47,9 +67,26 @@ class Grid:
             if p.stem:
                 yield from foliage(self.u, self.v, p.stem, p.leaves, p.sway)
             if p.bud:
-                yield from blossom(self.u, self.v, p.bud, p.petals, p.sway)
+                yield from blossom(self.u, self.v, p.bud, p.petals, p.sway, .14 * np.sin(seconds * .79))
 
         self.draw(surfaces())
-        if not p.opacity:
-            self.chars.fill(32)
+        for i, (a, b, phase) in enumerate(self.specks):
+            if i < 7:
+                x, y = .15 * (a - .5), .065 * b
+                power = (1 - ease(seconds, 1.6, 3.2)) * .38
+            else:
+                x, y = .84 * (a - .5), .15 + .76 * b
+                power = ease(seconds, *SETTLE) * .48
+            row, col = self.project(x, y)
+            if 0 <= col < self.width and self.cells[row, col] == 0:
+                strength = power * (.7 + .3 * np.sin(phase * 6 + seconds * 1.3))
+                self.cells[row, col] = 512 + int(strength * 255)
+        intensity = self.cells & 255
+        gleam = self.cells >= 512
+        index = np.ceil(intensity * (p.opacity * (len(RAMP) - 1) / 255)).astype(int)
+        index[gleam] = np.minimum(index[gleam], 2)
+        self.chars = RAMP[index]
+        strength = p.opacity * np.where(gleam, intensity / 255, 1)
+        self.rgb = (BG + strength[..., None] * (self.palette[self.cells] - BG)).astype(np.uint8)
+        self.rgb[index == 0] = BG
         return self

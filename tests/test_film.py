@@ -37,3 +37,21 @@ class Film(unittest.TestCase):
             g = Grid(w, h)
             for t in np.arange(0, 25, .5):
                 self.assertEqual(g.render(t).chars.shape, (h, w))
+
+    def test_color_and_glyphs(self):
+        for theme in ("coral", "moonlight", "ruby"):
+            grid = Grid(120, 45, theme=theme)
+            for t in (0, 1, 5, 10, 15, 21, 24):
+                grid.render(t)
+                self.assertTrue(np.all((grid.chars >= 32) & (grid.chars <= 126)))
+                self.assertEqual(grid.rgb.dtype, np.uint8)
+                self.assertEqual(grid.rgb.shape, (45, 120, 3))
+                self.assertTrue(np.all(grid.rgb[grid.chars == 32] == [8, 9, 11]))
+            still = grid.render(21).rgb.copy()
+            grid.render(2)
+            np.testing.assert_array_equal(still, grid.render(21).rgb)
+
+    def test_aspect(self):
+        grid = Grid(200, 50, aspect=2)
+        y, x = grid.project(np.array([0, .2]), np.array([0, .2]))
+        self.assertEqual(x[1] - x[0], 2 * (y[0] - y[1]))
