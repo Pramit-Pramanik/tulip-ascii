@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.egg-info/
+build/
+dist/
+out/
+*.mp4
+*.tmp
+frames/
