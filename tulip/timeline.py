@@ -1,7 +1,7 @@
 """Cue times are seconds in the original cut. Stretch them together at playback."""
 
 from dataclasses import dataclass
-from math import sin
+from math import radians, sin
 
 DURATION = 25
 STEM = (.45, 7)
@@ -10,6 +10,8 @@ BUD = (7, 10)
 PETALS = ((10, 16.6), (11.3, 17.6), (10.7, 17.2), (11.7, 18.4),
           (10.25, 16.25), (11.4, 18.1))
 SETTLE = (17, 19)
+ORBIT = (7, 23.6)
+REVEAL = (16, 23.6)
 FADE = (23.3, 24.8)
 STILL = 21
 
@@ -29,6 +31,8 @@ class Pose:
     opacity: float
     breeze: float
     flutter: float
+    yaw: float
+    elevation: float
 
 
 def pose(t):
@@ -37,6 +41,10 @@ def pose(t):
     sway = wind * (.012 * sin(t * 1.08) + .004 * sin(t * 1.76))
     breeze = wind * sin(t * 1.08 - .68)
     flutter = ease(t, 11, 16) * wind * sin(2.03 * t)
+    arc = ease(t, *ORBIT)
+    reveal = ease(t, *REVEAL)
+    yaw = radians(-24 + 43 * arc + 25 * reveal)
+    elevation = radians(8 + 6 * arc + 2 * reveal)
     return Pose(ease(t, *STEM), tuple(ease(t, *cue) for cue in LEAVES),
                 ease(t, *BUD), tuple(ease(t, *cue) for cue in PETALS),
-                sway, ease(t, .15, 1.5) * (1 - ease(t, *FADE)), breeze, flutter)
+                sway, ease(t, .15, 1.5) * (1 - ease(t, *FADE)), breeze, flutter, yaw, elevation)

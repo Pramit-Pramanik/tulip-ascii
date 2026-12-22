@@ -2,7 +2,8 @@ import unittest
 
 import numpy as np
 
-from tulip.renderer import Grid
+from tulip.geometry import blossom, foliage
+from tulip.renderer import Grid, camera
 from tulip.timeline import BUD, FADE, LEAVES, PETALS, STEM, ease, pose
 
 
@@ -75,3 +76,26 @@ class Film(unittest.TestCase):
                 self.assertLess(abs(delta), 1e-6)
         self.assertNotEqual(pose(15).breeze, pose(16).breeze)
         self.assertLess(abs(pose(23).sway), .004)
+
+    def test_orbit(self):
+        x, y, z = camera(0., .54, .2, np.pi / 2, 0.)
+        np.testing.assert_allclose((x, y, z), (.2, .54, 0.), atol=1e-6)
+        angles = [pose(t).yaw for t in np.arange(0, 25, .1)]
+        self.assertTrue(np.all(np.diff(angles) >= 0))
+        self.assertAlmostEqual(np.degrees(angles[-1] - angles[0]), 68)
+        self.assertEqual(pose(0).yaw, pose(7).yaw)
+        self.assertGreater(pose(23).yaw - pose(18).yaw, .3)
+
+    def test_framing(self):
+        u = np.linspace(0, 1, 44)[:, None]
+        v = np.linspace(-1, 1, 63)
+        for seconds in np.arange(7, 24.6, .25):
+            p = pose(seconds)
+            for surface in (foliage, blossom):
+                for x, y, z, _, material in surface(u, v, p):
+                    x, y, _ = camera(x, y, z, p.yaw, p.elevation)
+                    # The portrait cut has the tighter horizontal bounds.
+                    self.assertLess(np.max(abs(x)), .305)
+                    self.assertLess(np.max(y), 1)
+                    if material:
+                        self.assertGreater(np.min(y), .45)

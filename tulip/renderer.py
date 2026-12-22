@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .geometry import blossom, foliage
+from .geometry import NECK, blossom, foliage
 from .timeline import SETTLE, ease, pose
 
 RAMP = np.frombuffer(b" .:;+xoOX#%@", dtype=np.uint8)
@@ -28,6 +28,14 @@ def palette(theme, monochrome):
     return np.vstack(lut)
 
 
+def camera(x, y, z, yaw, elevation):
+    """Orbit the neck and use a long lens to keep the near petals in proportion."""
+    c, s = float(np.cos(yaw)), float(np.sin(yaw))
+    horizontal, depth = c * x + s * z, c * z - s * x
+    zoom = 1 / (1 - depth / 4)
+    return horizontal * zoom, NECK + (y - NECK - depth * float(np.tan(elevation))) * zoom, depth
+
+
 class Grid:
     def __init__(self, width, height, aspect=2, theme="coral", monochrome=False, seed=7):
         self.width, self.height = width, height
@@ -37,7 +45,7 @@ class Grid:
         self.monochrome = monochrome
         self.specks = np.random.default_rng(seed).random((16, 3))
         self.depth = np.zeros(4 * height * width, dtype=np.int32)
-        n = max(24, int(self.scale * 2.1))
+        n = max(24, int(self.scale * 1.85))
         self.u = np.linspace(0, 1, n, dtype=np.float32)[:, None]
         self.v = np.linspace(-1, 1, n + 1, dtype=np.float32)
 
@@ -46,15 +54,21 @@ class Grid:
         row = samples * self.height - 1 - np.floor(samples * self.scale * y)
         return row.astype(int), col.astype(int)
 
-    def draw(self, surfaces):
+    def draw(self, surfaces, view=None):
         self.depth.fill(0)
         for x, y, z, light, material in surfaces:
+            if view:
+                x, y, z = camera(x, y, z, view.yaw, view.elevation)
             row, col = self.project(x, y, 2)
             # Keep depth and its winning shade together, including ties.
             depth = ((1 + z) * 100000).astype(np.int32)
             shade = (np.clip(light, .01, 1) * 255).astype(np.int32)
             packed = (depth << 10) | (material << 8) | shade
             index, values = np.broadcast_arrays(row * (2 * self.width) + col, packed)
+            # Clip the stem below ground without letting a negative row wrap.
+            valid = (row >= 0) & (row < 2 * self.height) & (col >= 0) & (col < 2 * self.width)
+            if not valid.all():
+                index, values = index[valid], values[valid]
             np.maximum.at(self.depth, index, values)
         # Resolve four independent depth samples. Coverage dims the edge ink.
         sub = self.depth.reshape(self.height, 2, self.width, 2)
@@ -71,11 +85,11 @@ class Grid:
 
         def surfaces():
             if p.stem:
-                yield from foliage(self.u, self.v[::4], p)
+                yield from foliage(self.u, self.v[::3], p)
             if p.bud:
                 yield from blossom(self.u, self.v, p)
 
-        self.draw(surfaces())
+        self.draw(surfaces(), p)
         for i, (a, b, phase) in enumerate(self.specks):
             if i < 7:
                 x, y = .15 * (a - .5), .065 * b
