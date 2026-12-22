@@ -42,33 +42,53 @@ def foliage(u, v, p):
 
 
 def blossom(u, v, p):
-    """Bend two whorls around a common neck. Only the distal lip rolls back."""
+    """Open six tepals from a shared neck, keeping the outer three lower."""
+    lean = .056 * p.breeze - .02
     for i, bend in enumerate(p.petals):
         inner = i % 2
-        direction = i * np.pi / 3 - .52
-        roll = bend * bend * (1 - .32 * inner)
-        rim = 1 - .32 * abs(v)**2.4 + .011 * np.sin(6 * v + i)
+        direction = i * np.pi / 3 - .51
+        rim = 1 - .355 * abs(v)**2.12 - .009 * (1 - np.cos(5 * v + i))
         t = u * rim
-        arc = np.sqrt(np.maximum(0, t * (1.022 + .033 * bend - t))) * 2
-        radius = .008 + (.126 - .017 * inner) * arc
-        radius += bend * (.055 * arc + (.094 - .03 * inner) * t**2)
-        radius += (.032 * roll + .004 * p.flutter * cos(i)) * u**6
-        radius *= 1 - .13 * v**2 + .023 * np.cos(v * 8 + i + t)
-        angle = direction + v * (1.02 - .32 * bend * t) + .18 * t + .08 * bend * t**2
+
+        # A closed lip points in. As it unfurls, the shoulder stays cupped
+        # while the upper third straightens and rolls out past the shoulder.
+        closed = (.108 - .013 * inner) * np.sqrt(4 * t * (1 - t))
+        closed *= 1 - .42 * t**5
+        bowl = (.154 - .02 * inner) * np.sqrt(1 - (1 - t)**5)
+        lip = (.073 - .022 * inner) * t**2 + .016 * t
+        radius = .006 + closed * (1 - bend) + bend * (bowl + lip)
+        radius += .004 * p.flutter * cos(i) * t**4
+        radius *= 1 - .12 * v**2 + .021 * np.cos(v * 8 + i + t)
+        angle = direction + v * (1.12 - .49 * bend * t) + .17 * t
         z = radius * np.cos(angle)
         x = radius * np.sin(angle)
-        lift = (.385 + .012 * sin(4.1 * i)) * t
-        lift -= (.062 - .028 * inner) * bend * t**3 + .026 * roll * u**6
-        lift += .004 * p.flutter * sin(i + 1) * u**4
-        x = axis(1, p.sway) + p.bud * (x + (.072 * p.breeze - .025) * lift)
+
+        lift = (.373 + (.003 + .008 * bend) * sin(4.1 * i)) * t
+        lift -= (.108 - .05 * inner) * bend**2 * t**3
+        lift += .004 * p.flutter * sin(i + 1) * t**4
+        x = axis(1, p.sway) + p.bud * (x + lean * lift)
         y = NECK + p.bud * lift
-        # Longitudinal ridges travel with the surface, including the turned lip.
-        veins = .038 * np.cos(v * 16 + 2 * t + i) + .023 * np.sin(v * 35 - t)
-        # A fixed upper-left key grazes the curved shoulder as it turns.
+
+        # A thin illuminated rim separates each tepal from the next.
+        veins = .04 * np.cos(v * 16 + 2 * t + i) + .023 * np.sin(v * 35 - t)
         normal = angle + p.yaw + .25 * v - .13 * np.sin(8 * v + i)
-        light = .34 + .38 * t - .18 * np.sin(normal) + veins
+        light = .34 + .36 * t - .18 * np.sin(normal) + veins
         light += .18 * np.cos(v * 3 - .55) - .085 * inner
-        light -= .12 * abs(v)**4 + .145 * (1 - np.cos(normal)) * bend
-        light += .55 * u**11 + .52 * abs(v)**13 + .11 * t**5
+        light -= .16 * abs(v)**4 + .13 * (1 - np.cos(normal)) * bend
+        light += .59 * u**12 + .43 * abs(v)**14 + .11 * t**5
         light *= .36 + .64 * p.bud
         yield x, y, p.bud * z, light, 1
+
+
+def stamens(u, v, p):
+    """Six slim filaments. The surrounding tepals determine when each appears."""
+    pollen = np.exp(-((u - .926) / .069)**4)
+    width = .003 + .006 * pollen
+    light = .22 + .68 * pollen - .14 * np.sin(v * np.pi + p.yaw)
+    for i in range(6):
+        a = i * np.pi / 3 + .14
+        t = u * (.239 + .012 * sin(5 * i))
+        r = (.026 + .024 * p.petals[i]) * u**1.6
+        x = r * sin(a) + (.056 * p.breeze - .02) * t + width * np.sin(v * np.pi)
+        z = r * cos(a) + width * np.cos(v * np.pi)
+        yield axis(1, p.sway) + p.bud * x, NECK + p.bud * t, p.bud * z, light, 3

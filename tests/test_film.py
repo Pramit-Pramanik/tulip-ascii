@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from tulip.geometry import blossom, foliage
+from tulip.geometry import NECK, axis, blossom, foliage, stamens
 from tulip.renderer import Grid, camera
 from tulip.timeline import BUD, FADE, LEAVES, PETALS, STEM, ease, pose
 
@@ -91,7 +91,7 @@ class Film(unittest.TestCase):
         v = np.linspace(-1, 1, 63)
         for seconds in np.arange(7, 24.6, .25):
             p = pose(seconds)
-            for surface in (foliage, blossom):
+            for surface in (foliage, blossom, stamens):
                 for x, y, z, _, material in surface(u, v, p):
                     x, y, _ = camera(x, y, z, p.yaw, p.elevation)
                     # The portrait cut has the tighter horizontal bounds.
@@ -99,3 +99,27 @@ class Film(unittest.TestCase):
                     self.assertLess(np.max(y), 1)
                     if material:
                         self.assertGreater(np.min(y), .45)
+
+    def test_petals_unfurl_past_the_shoulder(self):
+        u = np.array([[0.], [.75], [1.]])
+        for seconds in (10, 19, 23):
+            p = pose(seconds)
+            petals = list(blossom(u, np.zeros(1), p))
+            self.assertEqual(len(petals), 6)
+            for x, y, z, _, _ in petals:
+                center = axis(1, p.sway) + (.056 * p.breeze - .02) * (y - NECK)
+                base, shoulder, tip = np.hypot(x - center, z).ravel()
+                self.assertLess(base, .009)
+                self.assertEqual(y[0, 0], NECK)
+                if seconds == 10:
+                    self.assertLess(tip, shoulder / 3)
+                else:
+                    self.assertGreater(tip, shoulder * 1.08)
+
+    def test_center_is_revealed_by_open_petals(self):
+        for width, height in [(80, 24), (320, 90), (180, 160)]:
+            grid = Grid(width, height)
+            for t in (9, 10, 12, 14):
+                self.assertFalse(np.any(grid.render(t).cells >= 768))
+            for t in (18, 21, 23):
+                self.assertTrue(np.any(grid.render(t).cells >= 768))

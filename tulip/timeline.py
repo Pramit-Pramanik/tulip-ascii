@@ -7,8 +7,8 @@ DURATION = 25
 STEM = (.45, 7)
 LEAVES = ((3, 7.6), (4.1, 8.1))
 BUD = (7, 10)
-PETALS = ((10, 16.6), (11.3, 17.6), (10.7, 17.2), (11.7, 18.4),
-          (10.25, 16.25), (11.4, 18.1))
+PETALS = ((10, 16.2), (12.2, 18.1), (10.85, 17.1), (12.75, 18.9),
+          (10.4, 16.6), (11.8, 18.45))
 SETTLE = (17, 19)
 ORBIT = (7, 23.6)
 REVEAL = (16, 23.6)
@@ -44,7 +44,7 @@ def pose(t):
     arc = ease(t, *ORBIT)
     reveal = ease(t, *REVEAL)
     yaw = radians(-24 + 43 * arc + 25 * reveal)
-    elevation = radians(8 + 6 * arc + 2 * reveal)
+    elevation = radians(8 + 12 * arc + 3 * reveal)
     return Pose(ease(t, *STEM), tuple(ease(t, *cue) for cue in LEAVES),
                 ease(t, *BUD), tuple(ease(t, *cue) for cue in PETALS),
                 sway, ease(t, .15, 1.5) * (1 - ease(t, *FADE)), breeze, flutter, yaw, elevation)

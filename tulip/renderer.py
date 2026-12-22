@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .geometry import NECK, blossom, foliage
+from .geometry import NECK, blossom, foliage, stamens
 from .timeline import SETTLE, ease, pose
 
 RAMP = np.frombuffer(b" .:;+xoOX#%@", dtype=np.uint8)
@@ -19,9 +19,9 @@ THEMES = {
 
 def palette(theme, monochrome):
     if monochrome:
-        return np.full((768, 3), 238.)
+        return np.full((1024, 3), 238.)
     lut = []
-    for stops in (*THEMES[theme], ("D9C6A6",) * 3):
+    for stops in (*THEMES[theme], ("D9C6A6",) * 3, ("73332F", "CF8246", "FFE19A")):
         colors = np.array([list(bytes.fromhex(s)) for s in stops])
         lut.append(np.vstack([np.interp(np.arange(256), [0, 125, 255], channel)
                               for channel in colors.T]).T)
@@ -88,6 +88,7 @@ class Grid:
                 yield from foliage(self.u, self.v[::3], p)
             if p.bud:
                 yield from blossom(self.u, self.v, p)
+                yield from stamens(self.u, self.v[::5], p)
 
         self.draw(surfaces(), p)
         for i, (a, b, phase) in enumerate(self.specks):
@@ -102,7 +103,7 @@ class Grid:
                 strength = power * (.7 + .3 * np.sin(phase * 6 + seconds * 1.3))
                 self.cells[row, col] = 512 + int(strength * 255)
         intensity = self.cells & 255
-        gleam = self.cells >= 512
+        gleam = (self.cells >> 8) == 2
         fade = p.opacity * np.sqrt(self.coverage) if self.monochrome else float(p.opacity > 0)
         index = np.ceil(intensity * (fade * (len(RAMP) - 1) / 255)).astype(int)
         index[gleam] = np.ceil(intensity[gleam] * p.opacity / 65).astype(int)
