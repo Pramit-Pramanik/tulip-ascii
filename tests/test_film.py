@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from tulip.renderer import Grid
-from tulip.timeline import pose
+from tulip.timeline import BUD, FADE, LEAVES, PETALS, STEM, ease, pose
 
 
 class Film(unittest.TestCase):
@@ -67,3 +67,11 @@ class Film(unittest.TestCase):
             self.assertEqual(grid.cells[-1, 20], 256 + 191)
             self.assertEqual(grid.coverage[-1, 20], .25)
             self.assertEqual(np.count_nonzero(grid.cells), 1)
+
+    def test_eased_boundaries(self):
+        for start, end in (STEM, *LEAVES, BUD, *PETALS, FADE):
+            for t in (start, end):
+                delta = ease(t + .0001, start, end) - ease(t - .0001, start, end)
+                self.assertLess(abs(delta), 1e-6)
+        self.assertNotEqual(pose(15).breeze, pose(16).breeze)
+        self.assertLess(abs(pose(23).sway), .004)

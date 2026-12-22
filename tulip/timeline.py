@@ -7,8 +7,8 @@ DURATION = 25
 STEM = (.45, 7)
 LEAVES = ((3, 7.6), (4.1, 8.1))
 BUD = (7, 10)
-PETALS = ((10, 17.4), (11.5, 18.2), (10.6, 18), (12, 19),
-          (10.3, 17), (11.8, 18.7))
+PETALS = ((10, 16.6), (11.3, 17.6), (10.7, 17.2), (11.7, 18.4),
+          (10.25, 16.25), (11.4, 18.1))
 SETTLE = (17, 19)
 FADE = (23.3, 24.8)
 STILL = 21
@@ -27,10 +27,16 @@ class Pose:
     petals: tuple
     sway: float
     opacity: float
+    breeze: float
+    flutter: float
 
 
 def pose(t):
-    sway = .004 * ease(t, *SETTLE) * sin((t - 19) * 1.25)
+    # The leaves lag the stem. Both settle as the flower comes to rest.
+    wind = ease(t, 2, 7) * (1 - .78 * ease(t, 18, 23))
+    sway = wind * (.012 * sin(t * 1.08) + .004 * sin(t * 1.76))
+    breeze = wind * sin(t * 1.08 - .68)
+    flutter = ease(t, 11, 16) * wind * sin(2.03 * t)
     return Pose(ease(t, *STEM), tuple(ease(t, *cue) for cue in LEAVES),
                 ease(t, *BUD), tuple(ease(t, *cue) for cue in PETALS),
-                sway, ease(t, .15, 1.5) * (1 - ease(t, *FADE)))
+                sway, ease(t, .15, 1.5) * (1 - ease(t, *FADE)), breeze, flutter)

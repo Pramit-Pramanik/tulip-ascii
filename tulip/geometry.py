@@ -2,62 +2,68 @@
 
 import numpy as np
 
-NECK = .545
+NECK = .54
 
 
 def axis(t, sway):
-    return .039 * np.sin(5.8 * t - .5) + .014 + sway * t**2
+    return .031 * np.sin(5.85 * t) + sway * t**2
 
 
-def foliage(u, v, growth, leaves, sway=0):
-    t = u * growth
-    x = axis(t, sway) + v * (.014 - .005 * t)
-    light = .34 + .52 * np.exp(-3 * (v + .32)**2)
-    yield x, NECK * t, .01 * (1 - v**2), light, 0
+def foliage(u, v, p):
+    t = u * p.stem
+    radius = .014 - .005 * t
+    x = axis(t, p.sway) + v * radius
+    z = radius * np.sqrt(np.maximum(0, 1 - v**2))
+    light = .25 + .64 * np.exp(-3.1 * (v + .36)**2)
+    yield x, NECK * t, z, light, 0
 
     for side, joint, reach, length, size in (
-        (-1, .11, .294, .456, leaves[0]),
-        (1, .30, .245, .264, leaves[1]),
+        (-1, .11, .279, .445, p.leaves[0]),
+        (1, .30, .224, .29, p.leaves[1]),
     ):
         if size <= 0:
             continue
-        # A folded blade flattens and twists as the tip falls away.
-        curve = u**(1.65 - .3 * side) * (1 + .12 * np.sin(4 * u))
-        breadth = (.044 - .006 * side) * abs(np.sin(np.pi * u))**.85 * size
-        dx = breadth * v * (.65 + .4 * np.cos(4 * u - 1))
-        x = axis(joint, sway) + side * (size * reach * curve + dx)
-        y = NECK * joint + size * length * (1.36 * u - .36 * u**3)
-        y = y - breadth * v * (.32 + .54 * u)
-        z = .021 + breadth * (.6 * abs(v) + .5 * v * np.cos(5 * u))
-        light = .43 + .2 * u + .24 * np.tanh(8 * v) * np.cos(4 * u + side)
-        light += .39 * np.exp(-130 * v**2) + .16 * abs(v)**9
+        # A blade grows upright, twists, then bows outward under its own weight.
+        curve = u**(1.78 - .22 * side) * (.51 + .49 * size)
+        breadth = (.043 - .006 * side) * abs(np.sin(np.pi * u))**.84 * size
+        twist = np.cos(3.8 * u - 1.1 + side * .16 + .09 * p.breeze)
+        dx = breadth * v * (.73 + .34 * twist)
+        drift = .016 * p.breeze * u**2 * size
+        x = axis(joint, p.sway) + side * (size * reach * curve + dx) + drift
+        y = NECK * joint + size * length * (1.5 * u - .5 * size * u**3)
+        y = y - breadth * v * (.3 + .48 * u) - side * drift * .55
+        z = .012 + side * .065 * u**2 * size + breadth * (.47 * abs(v) + v * twist)
+        light = .43 + .20 * u + .23 * np.tanh(8 * v) * twist * side
+        light += .38 * np.exp(-75 * v**2) + .22 * abs(v)**9 + .035 * np.cos(24 * v)
         yield x, y, z, light, 0
 
 
-def blossom(u, v, size, opening, sway=0, sun=0):
-    """Six cupped tepals in two alternating whorls, rooted at one neck."""
-    for i, bend in enumerate(opening):
+def blossom(u, v, p):
+    """Bend two whorls around a common neck. Only the distal lip rolls back."""
+    for i, bend in enumerate(p.petals):
         inner = i % 2
         direction = i * np.pi / 3 - .52
-        # Round the shoulders, keep a small irregular lip on each rim.
-        rim = 1 - .34 * abs(v)**2.5 + .012 * np.sin(7 * v + i)
+        roll = bend * bend * (1 - .32 * inner)
+        rim = 1 - .32 * abs(v)**2.4 + .016 * np.sin(6 * v + i)
         t = u * rim
-        arc = np.maximum(0, np.sin(np.pi * t))**.48
-        radius = .009 + (.123 - .014 * inner) * arc + .012 * t
-        radius += bend * ((.203 - .062 * inner) * t**2.3 + .079 * arc * (1 - t))
-        radius *= 1 - .13 * v**2 + .022 * np.cos(v * 9 + i)
-        angle = direction + v * (1.04 - .36 * bend * t) + .21 * t
+        arc = np.sqrt(np.maximum(0, t * (1.055 - t))) * 2
+        radius = .008 + (.126 - .017 * inner) * arc
+        radius += bend * (.055 * arc + (.094 - .03 * inner) * t**2)
+        radius += (.032 * roll + .004 * p.flutter * np.cos(i)) * u**6
+        radius *= 1 - .13 * v**2 + .023 * np.cos(v * 8 + i + t)
+        angle = direction + v * (1.02 - .32 * bend * t) + .18 * t + .08 * bend * t**2
         z = radius * np.cos(angle)
         x = radius * np.sin(angle)
-        lift = (.372 + .019 * bend + .011 * np.sin(3.7 * i)) * t
-        lift -= bend * (.085 - .044 * inner) * t**3
-        x = axis(1, sway) + size * (x - .032 * lift)
-        y = NECK + size * (lift - .24 * z)
-        # Raking light catches longitudinal ridges and the thin rolled edge.
-        veins = .044 * np.cos(v * 14 + 2 * t + i) + .024 * np.sin(v * 33 - t)
-        light = .32 + .4 * t - .14 * np.sin(angle + sun) + veins
-        light += .16 * np.cos(v * 3 - .6) - .095 * inner
-        light -= .105 * abs(v)**4 + .115 * (1 - np.cos(angle)) * bend
-        light += .45 * u**16 + .38 * abs(v)**14 + .11 * t**5
-        light *= .36 + .64 * size
-        yield x, y, size * z, light, 1
+        lift = (.385 + .012 * np.sin(4.1 * i)) * t
+        lift -= (.062 - .028 * inner) * bend * t**3 + .026 * roll * u**6
+        lift += .004 * p.flutter * np.sin(i + 1) * u**4
+        x = axis(1, p.sway) + p.bud * (x + (.072 * p.breeze - .025) * lift)
+        y = NECK + p.bud * (lift - .24 * z)
+        # Longitudinal ridges travel with the surface, including the turned lip.
+        veins = .038 * np.cos(v * 16 + 2 * t + i) + .023 * np.sin(v * 35 - t)
+        light = .32 + .39 * t - .15 * np.sin(angle) + veins
+        light += .18 * np.cos(v * 3 - .55) - .085 * inner
+        light -= .15 * abs(v)**4 + .145 * (1 - np.cos(angle)) * bend
+        light += .55 * u**11 + .52 * abs(v)**13 + .11 * t**5
+        light *= .36 + .64 * p.bud
+        yield x, y, p.bud * z, light, 1

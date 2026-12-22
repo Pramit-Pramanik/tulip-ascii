@@ -71,9 +71,9 @@ class Grid:
 
         def surfaces():
             if p.stem:
-                yield from foliage(self.u, self.v[::4], p.stem, p.leaves, p.sway)
+                yield from foliage(self.u, self.v[::4], p)
             if p.bud:
-                yield from blossom(self.u, self.v, p.bud, p.petals, p.sway, .14 * np.sin(seconds * .79))
+                yield from blossom(self.u, self.v, p)
 
         self.draw(surfaces())
         for i, (a, b, phase) in enumerate(self.specks):
