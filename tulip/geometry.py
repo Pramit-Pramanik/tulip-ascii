@@ -32,3 +32,27 @@ def foliage(u, v, growth, leaves, sway=0):
         light = .37 + .21 * u + .24 * np.tanh(8 * v) * np.cos(4 * u + side)
         light += .39 * np.exp(-130 * v**2) + .16 * abs(v)**9
         yield x, y, z, light, 0
+
+
+def blossom(u, v, size, opening, sway=0):
+    """Six cupped tepals in two alternating whorls, rooted at one neck."""
+    for i, bend in enumerate(opening):
+        inner = i % 2
+        direction = i * np.pi / 3 - .52
+        # Round the shoulders, keep a small irregular lip on each rim.
+        rim = 1 - .34 * abs(v)**2.5 + .018 * np.sin(7 * v + i)
+        t = u * rim
+        arc = abs(np.sin(np.pi * t))**.62
+        radius = .009 + (.121 - .014 * inner) * arc + .012 * t
+        radius += bend * (.199 - .062 * inner) * t**2.3
+        radius *= 1 - .13 * v**2 + .022 * np.cos(v * 9 + i)
+        angle = direction + v * (1.04 - .36 * bend * t) + .21 * t
+        z = radius * np.cos(angle)
+        x = radius * np.sin(angle)
+        lift = (.399 + .011 * np.sin(3.7 * i)) * t
+        lift -= bend * (.093 - .046 * inner) * t**3
+        x = axis(1, sway) + size * (x - .032 * lift)
+        y = NECK + size * (lift - .24 * z)
+        light = .26 + .46 * t - .22 * np.sin(angle) - .2 * v**2
+        light += .25 * u**14 + .24 * abs(v)**14
+        yield x, y, size * z, light, 1
