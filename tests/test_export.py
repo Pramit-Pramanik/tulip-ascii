@@ -22,12 +22,16 @@ class Output(unittest.TestCase):
                        capture_output=True, check=True)
 
     def test_video(self):
-        self.run_cli("video")
-        video = imageio_ffmpeg.read_frames(str(self.folder / "out/tulip.mp4"))
-        info = next(video)
-        self.assertEqual(info["size"], (1920, 1080))
-        self.assertEqual(info["fps"], 6)
-        self.assertEqual(sum(1 for frame in video if len(frame) == 1920 * 1080 * 3), 6)
+        for kind, name, size in [
+            ("video", "tulip.mp4", (1920, 1080)),
+            ("vertical", "tulip-vertical.mp4", (1080, 1920)),
+        ]:
+            self.run_cli(kind)
+            video = imageio_ffmpeg.read_frames(str(self.folder / "out" / name))
+            info = next(video)
+            self.assertEqual(info["size"], size)
+            self.assertEqual(info["fps"], 6)
+            self.assertEqual(sum(1 for frame in video if len(frame) == 1920 * 1080 * 3), 6)
 
     def test_preview_and_still(self):
         self.run_cli("gif")

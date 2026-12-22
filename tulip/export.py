@@ -1,9 +1,8 @@
 """Rasterize just the occupied cells, with a cached mask per printable glyph."""
 
-from functools import lru_cache
-
-from pathlib import Path
 import subprocess
+from functools import lru_cache
+from pathlib import Path
 
 import imageio_ffmpeg
 import numpy as np
@@ -42,10 +41,10 @@ def raster(grid, cell=(8, 15)):
     return Image.fromarray(out.reshape(grid.height * h, grid.width * w, 3))
 
 
-def encode(path, frames, fps):
+def encode(path, frames, fps, size):
     command = [
         imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-n", "-f", "rawvideo",
-        "-pix_fmt", "rgb24", "-s", "1920x1080", "-r", str(fps), "-i", "-",
+        "-pix_fmt", "rgb24", "-s", size, "-r", str(fps), "-i", "-",
         "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p",
         "-movflags", "+faststart", str(path),
     ]
@@ -59,24 +58,32 @@ def encode(path, frames, fps):
 
 def export(kind, duration, fps, theme, monochrome):
     preview = kind == "gif"
-    path = Path("out") / {"png": "tulip.png", "video": "tulip.mp4", "gif": "preview.gif"}[kind]
+    filenames = {"png": "tulip.png", "video": "tulip.mp4",
+                 "vertical": "tulip-vertical.mp4", "gif": "preview.gif"}
+    path = Path("out") / filenames[kind]
     path.parent.mkdir(exist_ok=True)
     if path.exists():
         raise FileExistsError(f"Move {path} before exporting again.")
     cell = (5, 9) if preview else (8, 15)
     w, h = (144, 45) if preview else (240, 72)
+    if kind == "vertical":
+        w, h = 135, 128
     grid = Grid(w, h, cell[1] / cell[0], theme, monochrome)
     count = max(1, round(fps * duration))
     frames = (raster(grid.render(DURATION * i / count), cell) for i in range(count))
     if kind == "png":
-        raster(grid.render(STILL), cell).save(path)
+        still = raster(grid.render(STILL), cell)
+        with path.open("xb") as output:
+            still.save(output, format="PNG")
     elif preview:
         # One palette prevents changing colors on otherwise stationary glyphs.
         palette = raster(grid.render(STILL), cell).quantize(128)
         indexed = (im.quantize(palette=palette, dither=Image.Dither.NONE) for im in frames)
         delays = [round(i * 100 / fps) * 10 for i in range(count + 1)]
-        next(indexed).save(path, save_all=True, append_images=indexed, loop=0,
-                           duration=np.diff(delays).tolist(), optimize=True)
+        first = next(indexed)
+        with path.open("xb") as output:
+            first.save(output, format="GIF", save_all=True, append_images=indexed,
+                       loop=0, duration=np.diff(delays).tolist(), optimize=True)
     else:
-        encode(path, frames, fps)
+        encode(path, frames, fps, f"{w * cell[0]}x{h * cell[1]}")
     return path

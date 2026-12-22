@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--width", type=int, help="maximum terminal columns")
     parser.add_argument("--duration", type=float, default=DURATION)
     parser.add_argument("--fps", type=int, help="default 30, or 10 for GIF")
-    parser.add_argument("--export", choices=("video", "gif", "png"))
+    parser.add_argument("--export", choices=("video", "vertical", "gif", "png"))
     args = parser.parse_args()
     if not math.isfinite(args.duration) or args.duration <= 0:
         parser.error("duration must be positive and finite")
