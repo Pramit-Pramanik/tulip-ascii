@@ -3,7 +3,8 @@
 ![A coral tulip grows from a tiny green shoot, opens in layers and fades to black](assets/preview.gif)
 
 A silent 25-second film drawn entirely with printable ASCII. A breeze bends
-the stem, then the leaves follow. As the outer petals roll back, the camera
+the stem, then the leaves follow. The three outer petals roll outward first.
+The inner three part to reveal the golden stamens as the camera
 moves through a 68° arc and rises just enough to see inside the cup.
 
 ## Play
@@ -57,9 +58,9 @@ frames in memory, so use MP4 for long cuts.
 
 ## Four moments
 
-![Stem and folding leaves, tight bud, partial opening and settled bloom](assets/stages.png)
+![Closed bud, outer petals unfolding, the first glimpse of stamens and full bloom](assets/stages.png)
 
-*Details at 6.5, 10, 14.5 and 21 seconds.*
+*Details at 10, 13, 16.5 and 21 seconds.*
 
 [The timeline](tulip/timeline.py) eases each leaf and each of six tepals
 separately. [The geometry](tulip/geometry.py) bends two rings of curved
